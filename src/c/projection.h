@@ -38,6 +38,14 @@ static Projection focus(Projection g, float h, float tangent) {
   g.depth = 90 * (1 - g.q * tangent);
   return g;
 }
+// The noon and midnight scales share each hour line. Use the half pointing
+// into the dial so a short winter day cannot hide the tip under the pin.
+static bool midnight_scale(Projection g, float h) {
+  return cosine(h) + g.shear * sine(h) < 0;
+}
+static int display_hour(int hour, bool twelve) {
+  return twelve ? (hour + 11) % 12 + 1 : hour;
+}
 // The wall rotation changes both the hour ray and the equinox intersection.
 // Limit long projections to the painted field, including the inscription margin.
 static Point ray(Projection g, float h, float tangent) {

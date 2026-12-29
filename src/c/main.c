@@ -7,7 +7,8 @@
 #include "glyphs.h"
 #include "palettes.h"
 
-static int palette;
+// Only the selected mode is persisted. The active palette follows the Sun.
+static int palette_mode, palette;
 #define TONE(field) PBL_IF_COLOR_ELSE(palettes[palette].field, GColorBlack)
 #define PAPER PBL_IF_COLOR_ELSE(palettes[palette].paper, GColorWhite)
 #define INK TONE(ink)
@@ -26,8 +27,8 @@ static FrameCache *background;
 static float sx, sy;
 static Projection grid;
 static int wall, labels = 1;
-static bool centered;
-static float solar_hour, target;
+static bool centered, twelve, civil;
+static float dial_hour, target;
 static int nearest;
 static bool night_enabled = true;
 static int side;
@@ -155,7 +156,7 @@ static void season(float tangent) {
 // Fixed-center mode uses a rolling window of solar hours. Classic mode keeps
 // the noon reference and the stationary grid so the wall can stay cached.
 static float chart_angle(int i, float fraction) {
-  return centered ? side * (nearest + i + fraction - solar_hour) * 15 : (i + fraction) * 15;
+  return centered ? side * (nearest + i + fraction - dial_hour) * 15 : (i + fraction) * 15;
 }
 static void time_scale(void) {
   int span = centered ? 3 : 5, divisions = centered ? 12 : 4;
@@ -198,13 +199,15 @@ static void hour_label(int n, float x, float y, bool night) {
   FRect gap = {FPoint(p.x - 12 * sx, p.y - 7 * sy), {24 * sx, 14 * sy}};
   fctx_draw_round_rect(&v, gap, 2 * sx);
   finish();
-  n = (n + 24) % 24;
+  n = display_hour((n + 24) % 24, twelve);
   if (labels == 1 && sx < 10) {
-    pixel_digit(v.gctx, n / 10, p.x / 16 - 5, p.y / 16);
-    pixel_digit(v.gctx, n % 10, p.x / 16 + 1, p.y / 16);
+    if (!twelve || n >= 10)
+      pixel_digit(v.gctx, n / 10, p.x / 16 - 5, p.y / 16);
+    pixel_digit(v.gctx, n % 10, p.x / 16 + (twelve && n < 10 ? -2 : 1), p.y / 16);
   } else if (labels == 1) {
-    glyph(23 + n / 10, FPoint(p.x - 5 * sx, p.y), 12, INK);
-    glyph(23 + n % 10, FPoint(p.x + 5 * sx, p.y), 12, INK);
+    if (!twelve || n >= 10)
+      glyph(23 + n / 10, FPoint(p.x - 5 * sx, p.y), 12, INK);
+    glyph(23 + n % 10, twelve && n < 10 ? p : FPoint(p.x + 5 * sx, p.y), 12, INK);
   } else {
     static const char *roman[] = {"XII", "I",   "II",   "III", "IV", "V",
                                   "VI",  "VII", "VIII", "IX",  "X",  "XI"};
@@ -262,14 +265,32 @@ static void hours(bool night) {
     hour_label((night ? 0 : 12) + hour, x, clamp(27 + anchor.y, 69, 132), night);
   }
 }
-static void clock_readout(GContext *c, time_t now) {
+static int local_minutes(time_t now) {
   time_t local = city ? now + city_offset(city, now) * 3600 : now;
   struct tm *t = city ? gmtime(&local) : localtime(&local);
-  int digits[] = {t->tm_hour / 10, t->tm_hour % 10, t->tm_min / 10, t->tm_min % 10};
+  return t->tm_hour * 60 + t->tm_min;
+}
+static void clock_readout(GContext *c, int minutes) {
+  int hour = display_hour(minutes / 60, twelve);
+  int digits[] = {hour / 10, hour % 10, minutes / 10 % 6, minutes % 10};
+  int first = twelve && hour < 10;
+  if (twelve) {
+    // Compact AM/PM suffix, also legible on 144px displays.
+    static const uint16_t rows[][5] = {{0x112,0x1b5,0x157,0x115,0x115},
+                                       {0x117,0x1b5,0x157,0x111,0x111}};
+    const uint16_t *mark = rows[minutes >= 720];
+    int scale = sx >= 16 ? 2 : 1;
+    int x = pt(24, 232).x / 16, y = pt(24, 232).y / 16;
+    graphics_context_set_fill_color(c, INK);
+    for (int r = 0; r < 5; r++)
+      for (int b = 0; b < 9; b++)
+        if (mark[r] & (1 << b))
+          graphics_fill_rect(c, GRect(x + b * scale, y + (r - 2) * scale - scale / 2, scale, scale), 0, GCornerNone);
+  }
   if (sx < 10) {
-    int x = pt(5, 232).x / 16, y = pt(5, 232).y / 16;
+    int x = pt(twelve ? (first ? -7 : -2) : 5, 232).x / 16, y = pt(5, 232).y / 16;
     graphics_context_set_stroke_color(c, INK);
-    for (int i = 0; i < 4; i++) {
+    for (int i = first; i < 4; i++) {
       int left = x - 13 + 6 * i + (i >= 2 ? 4 : 0);
       pixel_digit(c, digits[i], left, y);
     }
@@ -278,10 +299,11 @@ static void clock_readout(GContext *c, time_t now) {
     return;
   }
   const int x[] = {-14, -3, 12, 23};
-  for (int i = 0; i < 4; i++)
-    glyph(23 + digits[i], pt(x[i], 232), 14, INK);
-  disc(pt(4.5f, 229), 1.3f, RULE);
-  disc(pt(4.5f, 235), 1.3f, RULE);
+  int shift = twelve ? (first ? -12 : -7) : 0;
+  for (int i = first; i < 4; i++)
+    glyph(23 + digits[i], pt(x[i] + shift, 232), 14, INK);
+  disc(pt(4.5f + shift, 229), 1.3f, INK);
+  disc(pt(4.5f + shift, 235), 1.3f, INK);
 }
 static void paint_grid(void) {
   int span = centered ? 3 : 5;
@@ -362,12 +384,24 @@ static void draw(Layer *layer, GContext *c) {
   side = place.lat < 0 ? -1 : 1;
   time_t now = time(NULL);
   Sun sun = solar(now, place.lat / 100.f, place.lon / 100.f, wall);
+  int active_palette = palette_mode == PALETTE_COUNT ? (sun.night ? 1 : 0) : palette_mode;
+  if (palette != active_palette) {
+    palette = active_palette;
+    invalidate();
+    window_set_background_color(window, PAPER);
+  }
   bool night = night_enabled && sun.night;
-  solar_hour = 12 + sun.angle / 15;
-  nearest = (int)(solar_hour + .5f);
-  target = side * sun.tangent * (night ? -1 : 1);
+  int minutes = local_minutes(now);
+  dial_hour = civil ? minutes / 60.f : 12 + sun.angle / 15;
+  float angle = side * (civil ? minutes / 4.f - 180 : sun.angle);
+  bool reverse = (night || civil) && midnight_scale(grid, angle);
+  if (reverse)
+    angle += 180;
+  bool lit = civil ? !sun.night : sun.lit;
+  nearest = (int)(dial_hour + .5f);
+  target = side * sun.tangent * (reverse ? -1 : 1);
   if (centered)
-    grid = focus(grid, side * (sun.angle + (night ? 180 : 0)), target);
+    grid = focus(grid, angle, target);
   static int cached = -1;
   if (cached != sun.zodiac || !frame_cache_draw(background, c)) {
     invalidate();
@@ -389,9 +423,9 @@ static void draw(Layer *layer, GContext *c) {
   if (centered)
     paint_grid();
   if (night) {
-    // Antipode of the Sun, not a lunar ephemeris.
+    // Dashed extension of the visible hour line.
     FPoint start = pt(0, 40),
-           tip = centered ? pt(0, 130) : project(side * (sun.angle + 180), -side * sun.tangent);
+           tip = centered ? pt(0, 130) : project(angle, target);
     for (int j = 0; j < 12; j++) {
       FPoint a = FPoint(start.x + (tip.x - start.x) * j / 12, start.y + (tip.y - start.y) * j / 12);
       FPoint b = FPoint(start.x + (tip.x - start.x) * (2 * j + 1) / 24,
@@ -400,20 +434,20 @@ static void draw(Layer *layer, GContext *c) {
     }
     disc(tip, 4.5f, TONE(hand));
     disc(tip, 2.6f, PAPER);
-  } else if (sun.lit) {
-    FPoint tip = centered ? pt(0, 130) : project(side * sun.angle, side * sun.tangent);
+  } else if (lit) {
+    FPoint tip = centered ? pt(0, 130) : project(angle, target);
     stroke(pt(0, 40), tip, centered ? 1.7f : 4.2f, TONE(hand));
     disc(tip, centered ? 5.5f : 4.7f, TONE(hand));
     disc(tip, centered ? 3.2f : 2.3f, PBL_IF_COLOR_ELSE(GOLD, PAPER));
   }
-  if (centered && !night && !sun.lit) {
+  if (centered && !night && !lit) {
     disc(pt(0, 130), 4.5f, INK);
     disc(pt(0, 130), 2.6f, PAPER);
   }
-  hours(night);
-  pin(sun.lit);
+  hours(reverse);
+  pin(lit);
   if (show_time)
-    clock_readout(c, now);
+    clock_readout(c, minutes);
   fctx_deinit_context(&v);
 }
 static void receive(DictionaryIterator *it, void *context) {
@@ -425,11 +459,9 @@ static void receive(DictionaryIterator *it, void *context) {
     return;
   Tuple *angle = dict_find(it, MESSAGE_KEY_Wall), *style = dict_find(it, MESSAGE_KEY_Labels);
   Tuple *theme = dict_find(it, MESSAGE_KEY_Palette);
-  if (theme && theme->value->uint8 < PALETTE_COUNT && palette != theme->value->uint8) {
-    palette = theme->value->uint8;
-    persist_write_int(9, palette);
-    invalidate();
-    window_set_background_color(window, PAPER);
+  if (theme && theme->value->uint8 <= PALETTE_COUNT && palette_mode != theme->value->uint8) {
+    palette_mode = theme->value->uint8;
+    persist_write_int(9, palette_mode);
     layer_mark_dirty(face);
   }
   Tuple *mode = dict_find(it, MESSAGE_KEY_Centered);
@@ -461,6 +493,18 @@ static void receive(DictionaryIterator *it, void *context) {
   if (zone && zone->value->uint8 <= 3 && city != zone->value->uint8) {
     city = zone->value->uint8;
     persist_write_int(3, city);
+    layer_mark_dirty(face);
+  }
+  Tuple *format = dict_find(it, MESSAGE_KEY_Twelve);
+  if (format && twelve != (format->value->uint8 != 0)) {
+    twelve = format->value->uint8 != 0;
+    persist_write_bool(10, twelve);
+    layer_mark_dirty(face);
+  }
+  Tuple *basis = dict_find(it, MESSAGE_KEY_Civil);
+  if (basis && civil != (basis->value->uint8 != 0)) {
+    civil = basis->value->uint8 != 0;
+    persist_write_bool(11, civil);
     layer_mark_dirty(face);
   }
   Tuple *clock = dict_find(it, MESSAGE_KEY_ShowTime);
@@ -496,9 +540,9 @@ static void tick(struct tm *t, TimeUnits units) {
   }
 }
 int main(void) {
-  palette = persist_read_int(9);
-  if (palette < 0 || palette >= PALETTE_COUNT)
-    palette = 0;
+  palette_mode = persist_exists(9) ? persist_read_int(9) : PALETTE_COUNT;
+  if (palette_mode < 0 || palette_mode > PALETTE_COUNT)
+    palette_mode = PALETTE_COUNT;
   wall = persist_read_int(5);
   if (wall < -45 || wall > 45)
     wall = 0;
@@ -507,6 +551,8 @@ int main(void) {
   if (labels < 0 || labels > 2)
     labels = 1;
   centered = persist_read_bool(8);
+  twelve = persist_read_bool(10);
+  civil = persist_read_bool(11);
 #ifdef PBL_COLOR
   fctx_enable_aa_8x8(true);
 #endif

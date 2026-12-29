@@ -1,7 +1,7 @@
 {
   "name": "meridiana",
   "author": "fsargent",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "keywords": [
     "pebble-app"
@@ -39,7 +39,9 @@
       "Labels",
       "Night",
       "Centered",
-      "Palette"
+      "Palette",
+      "Twelve",
+      "Civil"
     ],
     "resources": {
       "media": [
@@ -68,6 +70,6 @@
   "description": "A latitude-aware wall sundial and zodiac calendar for Pebble.",
   "repository": "github:fsargent/pebble-meridiana",
   "scripts": {
-    "test": "python3 prepare.py && node tests/phone.js && node tests/cities.js && mkdir -p build && cc -std=gnu11 -Wall -Wextra -Werror tests/solar.c -lm -o build/test-solar && build/test-solar"
+    "test": "python3 prepare.py && node tests/phone.js && node tests/preview.js && node tests/cities.js && mkdir -p build && cc -std=gnu11 -Wall -Wextra -Werror tests/solar.c -lm -o build/test-solar && build/test-solar"
   }
 }

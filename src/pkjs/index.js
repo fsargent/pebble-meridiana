@@ -15,11 +15,13 @@ function send(id, retry) {
     Latitude: Math.round(config.lat * 100),
     Longitude: Math.round(config.lon * 100),
     City: preset(),
-    Palette: config.palette || 0,
+    Palette: config.palette===undefined ? page.paletteCount : config.palette,
     Wall: config.wall || 0,
     Labels: config.labels===undefined ? 1 : config.labels,
     Centered: config.centered ? 1 : 0,
     Night: config.night===false ? 0 : 1,
+    Twelve: config.twelve ? 1 : 0,
+    Civil: config.civil ? 1 : 0,
     ShowTime: config.showTime===false ? 0 : 1,
     Curves: config.curves ? 1 : 0
   }, function(){}, function(){
@@ -55,12 +57,14 @@ Pebble.addEventListener('webviewclosed',function(e){
   try { v=JSON.parse(decodeURIComponent(e.response)); } catch(err) {return;}
   if(!v || typeof v.auto!=='boolean' || typeof v.curves!=='boolean' ||
     typeof v.lat!=='number' || typeof v.lon!=='number' || Math.abs(v.lat)>90 || Math.abs(v.lon)>180) return;
+  if(v.twelve!==undefined && typeof v.twelve!=='boolean') return;
+  if(v.civil!==undefined && typeof v.civil!=='boolean') return;
   if(v.showTime!==undefined && typeof v.showTime!=='boolean') return;
   if(v.wall!==undefined && (v.wall!==(v.wall|0) || Math.abs(v.wall)>45)) return;
   if(v.labels!==undefined && [0,1,2].indexOf(v.labels)<0) return;
   if(v.night!==undefined && typeof v.night!=='boolean') return;
   if(v.centered!==undefined && typeof v.centered!=='boolean') return;
-  if(v.palette!==undefined && (v.palette!==(v.palette|0) || v.palette<0 || v.palette>=page.paletteCount)) return;
+  if(v.palette!==undefined && (v.palette!==(v.palette|0) || v.palette<0 || v.palette>page.paletteCount)) return;
   config=v;
   localStorage.setItem('settings',JSON.stringify(v));
   update();

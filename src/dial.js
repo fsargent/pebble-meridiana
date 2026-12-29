@@ -1,8 +1,7 @@
 // Mirror the fixed-point PBLKit drawing in 260 design units.
-function paint(lat,active,h,tangent,lit,time,west,night) {
+function paint(lat,active,h,tangent,lit,minutes,west,night,civil,scheme) {
   const canvas=$('dial'), model=$('model').value, round=model==='gabbro', mono=model==='flint';
   const aspect=round?1:mono?168/144:228/200;
-  const scheme=palettes[palette];
   const tone=k=>mono?(k==='paper'?'#fff':'#000'):'#'+scheme[k];
   const ink=tone('ink'),rule=tone('rule'),accent=tone('accent'),gold=tone('sun');
   const paper=tone('paper'),sign=tone('sign'),trim=tone('trim'),hand=tone('hand');
@@ -40,7 +39,9 @@ function paint(lat,active,h,tangent,lit,time,west,night) {
   let shear=Math.abs(sin(lat))*tilt,slope=q*tilt;
   // Use the current solar hour as the origin of the magnified chart.
   const centered=+$('centered').value===1;
-  const angle=h+(night?side*180:0), target=night?-tangent:tangent;
+  const twelve=!!+$('twelve').value;
+  const reverse=(night||civil)&&cos(h)+shear*sin(h)<0;
+  const angle=h+(reverse?180:0), target=reverse?-tangent:tangent;
   const hour=12+side*h/15;
   const nearest=Math.round(hour);
   let depth=90;
@@ -99,14 +100,27 @@ function paint(lat,active,h,tangent,lit,time,west,night) {
     if(n===active)disc([x,130+y+13/aspect],1.8,accent);
   }
   if($('showTime').checked){
-    [...time.replace(':','')].forEach((digit,i)=>glyph(23+Number(digit),[-14,-3,12,23][i],232,14,ink));
-    disc([4.5,229],1.3,rule);disc([4.5,235],1.3,rule);
+    const hour=Math.floor(minutes/60);
+    const digits=formatTime(minutes).split(' ')[0].replace(':','').padStart(4,' ');
+    const shift=twelve?(digits[0]===' '?-12:-7):0;
+    [...digits].forEach((digit,i)=>{
+      if(digit!==' ')glyph(23+Number(digit),[-14,-3,12,23][i]+shift,232,14,ink);
+    });
+    disc([4.5+shift,229],1.3,ink);disc([4.5+shift,235],1.3,ink);
+    if(twelve){
+      ctx.fillStyle=ink;
+      const rows=hour<12?[0x112,0x1b5,0x157,0x115,0x115]:[0x117,0x1b5,0x157,0x111,0x111];
+      const unit=round?2:mono?260/144:260/200;
+      rows.forEach((row,r)=>{
+        for(let b=0;b<9;b++)if(row&(1<<b))ctx.fillRect(24+b*unit,232+(r-2.5)*unit/aspect,unit,unit/aspect);
+      });
+    }
   }
   const letters=[12,13,14,15,16,12,14,17,18,19,17,20];
   letters.forEach((n,i)=>glyph(n,[-46,-39,-32,-24,-16,-8,5,13,22,31,40,49][i],214,9.2,sign));
   const pin=[0,40];
   if(lit){
-    const tip=centered?[0,130]:project(h,tangent);
+    const tip=centered?[0,130]:project(angle,target);
     line(pin,tip,centered?1.7:4.2,hand);disc(tip,centered?5.5:4.7,hand);disc(tip,centered?3.2:2.3,mono?paper:gold);
     const polar=(a,r)=>[r*sin(a),40-r*cos(a)/aspect];
     for(let i=0;i<16;i++){
@@ -117,7 +131,7 @@ function paint(lat,active,h,tangent,lit,time,west,night) {
     disc(pin,9.5,trim);disc(pin,8,mono?paper:gold);disc(pin,3,'#000');
   }else{
     if(night){
-      const tip=centered?[0,130]:project(h+side*180,-tangent);
+      const tip=centered?[0,130]:project(angle,target);
       const section=f=>[tip[0]*f,40+(tip[1]-40)*f];
       for(let j=0;j<12;j++)line(section(j/12),section((2*j+1)/24),2.2,hand);
       disc(tip,4.5,hand);disc(tip,2.6,paper);
@@ -129,12 +143,13 @@ function paint(lat,active,h,tangent,lit,time,west,night) {
   if(labels===2)return;
   function label(n,x,y){
     n=(n+24)%24;
+    if(twelve)n=n%12||12;
     ctx.fillStyle=paper;ctx.fillRect(x-12,y-7,24,14);
     if(labels===1){
-      glyph(23+Math.floor(n/10),x-5,y,12,ink);
-      glyph(23+n%10,x+5,y,12,ink);
+      if(!twelve||n>=10)glyph(23+Math.floor(n/10),x-5,y,12,ink);
+      glyph(23+n%10,twelve&&n<10?x:x+5,y,12,ink);
     }else{
-      const roman=!centered&&!night&&n===15?'XV':!centered&&!night&&n===14?'XIV':
+      const roman=!centered&&!reverse&&n===15?'XV':!centered&&!reverse&&n===14?'XIV':
         ['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'][n%12];
       const width=[...roman].reduce((w,c)=>w+(c==='I'?6:12),0);
       const unit=Math.min(1,24/width);
@@ -165,7 +180,7 @@ function paint(lat,active,h,tangent,lit,time,west,night) {
         delta=i*2;anchor=project(side*delta*15,-.43355);
       }
       const x=i?side*i*Math.min(72,Math.max(27,side*i*anchor[0])):0;
-      label((night?0:12)+delta,x,Math.max(69,Math.min(132,anchor[1]-13)));
+      label((reverse?0:12)+delta,x,Math.max(69,Math.min(132,anchor[1]-13)));
     }
   }
 }

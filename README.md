@@ -16,22 +16,28 @@ One package supports Pebble Classic and Steel, Time and Time Steel, Time Round, 
 
 ## Dial colours
 
-Choose a swatch below the watch preview and save to apply it. **Fresco** is the default, with white plaster, graphite signs, ochre trim and a brick-red equinox. **Midnight** uses black, silver and amber. **Lagoon** pairs deep teal with pale mint and gold. The equinox line and the Sun’s current zodiac sign share an accent colour. Monochrome watches use black and white.
+Choose a swatch below the watch preview and save to apply it. **Auto** is the default. It switches between Fresco at sunrise and Midnight at sunset for the selected location. The watch checks the Sun each minute, even with the night shadow off or Civil time selected. Use **Play a day** to preview both transitions.
+
+**Fresco** uses white plaster, graphite signs, ochre trim and a brick-red equinox. **Midnight** uses black, silver and amber. **Lagoon** pairs deep teal with pale mint and gold. The equinox line and the Sun’s current zodiac sign share an accent colour. Monochrome watches use black and white.
 
 ## Choosing a projection
 
-The watch starts in **Wall sundial** mode. The shadow moves across the stationary grid, with quarter-hour marks along the equinox line. In the companion settings, choose **Fixed center** to magnify the hours around the current solar time. The seasonal grid changes shape and moves beneath a stationary center mark. Short ticks show five minutes, longer ticks show quarter hours, and the longest ticks mark the hours. The watch updates once per minute.
+The watch starts in **Wall sundial** mode. The shadow moves across the stationary grid, with quarter-hour marks along the equinox line. In the companion settings, choose **Fixed center** to magnify the hours around the selected dial time. The seasonal grid changes shape and moves beneath a stationary center mark. Short ticks show five minutes, longer ticks show quarter hours, and the longest ticks mark the hours. The watch updates once per minute.
 
 The standalone preview opens in Fixed center. Choose **Play a day** to cycle through all 24 hours of the selected date in 36 seconds. The preview controls do not change the watch.
 
 ## Reading the wall
 
-The solid shadow shows apparent solar time. Its tip traces the seasonal curves. Aries and Libra share the equinox line. A dot marks the current zodiac sign. The two halves exchange places in the southern hemisphere. The inscription *Silens loquor* means “I speak in silence.”
+**Dial time** defaults to Solar, which follows apparent solar time. Choose Civil to align the pointer, ticks and labels with the local clock, including daylight saving. Civil mode keeps the pointer visible in daytime shade. Sunrise and sunset still depend on the Sun.
+
+**Time format** defaults to 24-hour. Choose 12-hour for hour labels from 1 to 12 and a local clock with AM or PM.
+
+The solid shadow shows the selected time. Its tip traces the seasonal curves. Aries and Libra share the equinox line. A dot marks the current zodiac sign. The two halves exchange places in the southern hemisphere. The inscription *Silens loquor* means “I speak in silence.”
 
 - **Wall orientation** starts facing the equator, due south in the northern hemisphere and due north in the southern hemisphere. Turn it up to 45° east for more morning light or west for more afternoon light. The hour lines, equinox slope, seasonal curves and illumination all change together.
 - **Hour labels** default to Arabic. Saved preferences are preserved. Roman and hidden labels are available. On the stationary dial 09, 12 and 15 normally mark 09:00, noon and 15:00 solar time. A steep wall angle can put an outer hour off the face, in which case the label moves one hour closer to noon.
-- **Imaginary night shadow** is on by default. When the Sun is below the horizon, a crescent and dashed pointer follow an imaginary light opposite the Sun. On the stationary dial solar midnight uses the noon line. Roman night labels use a 12-hour scale and Arabic labels use 24 hours. This is a visual extension of the sundial, independent of the actual Moon. Daytime shade leaves the wall without a pointer.
-- **Show local time** controls the separate 24-hour civil clock below the inscription. Preview time, date and model choices are temporary.
+- **Imaginary night shadow** is on by default. When the Sun is below the horizon, a crescent and dashed pointer continue the hour lines. The dial switches between the noon and midnight scales when the pointer would turn behind the pin. On the stationary dial solar midnight uses the noon line. Roman night labels use a 12-hour scale and Arabic labels follow the chosen time format. This is a visual extension of the sundial, independent of the actual Moon. In Solar mode daytime shade leaves the wall without a pointer.
+- **Show local time** controls the separate civil clock below the inscription. Preview time, date and model choices are temporary.
 
 This is a stylised vertical dial. For readability the hour-line factor is bounded below at 0.30, seasonal depth is limited to 0.65–0.96 and long shadows stop at the edge of the painted field. Solar visibility uses the actual coordinates and wall bearing.
 

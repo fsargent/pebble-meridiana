@@ -11,6 +11,10 @@ static int32_t sin_lookup(int32_t a) { return lround(sin(a * 2 * M_PI / 65536) *
 #include "../src/c/projection.h"
 
 int main(void) {
+  assert(display_hour(0, true) == 12 && display_hour(12, true) == 12);
+  assert(display_hour(16, true) == 4 && display_hour(16, false) == 16);
+  assert(!midnight_scale(projection(51.51, 0), 64.75f)); // 16:19 solar
+  assert(midnight_scale(projection(51.51, 0), 180));
   const time_t june = 1718971200, december = 1734782400; // 2024 solstices, noon UTC
   // A westward wall receives the afternoon Sun in either hemisphere.
   for (int side = -1; side <= 1; side += 2) {
@@ -26,6 +30,8 @@ int main(void) {
       for (int h = -180; h < 180; h += 5) {
         for (int j = -1; j <= 1; j++) {
           float t = j * .43355f;
+          Point tip = midnight_scale(g, h) ? ray(g, h + 180, -t) : ray(g, h, t);
+          assert(hypot(tip.x, tip.y) > 25);
           Projection z = focus(g, h, t);
           Point center = ray(z, 0, t);
           assert(fabs(center.x) < .01 && fabs(center.y - 90) < .01);
