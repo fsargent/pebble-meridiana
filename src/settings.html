@@ -1,0 +1,174 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Meridiana</title>
+<style>/*CSS*/
+canvas{width:min(70vw,290px);display:block;margin:auto;border-radius:50%;}
+#readout{text-align:center;margin:12px auto;font-size:14px;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:26px}
+input[type=number]{margin-left:auto;width:100px;font:inherit;text-align:right;background:transparent;color:var(--accent);border:0}
+.row{display:flex;gap:8px;margin:6px 0 12px}
+.row button{margin:0;padding:10px 3px;font-size:14px;background:var(--panel);color:var(--accent);border:1px solid var(--border)}
+footer{position:sticky;bottom:0;padding:8px 0;background:var(--page)}footer button{margin:0}
+[hidden]{display:none!important}output{float:right;color:var(--ink)}button{cursor:pointer}small{line-height:1.5}
+#themes{display:flex;gap:8px;margin:14px 0}
+#themes button{display:grid;justify-items:center;gap:7px;margin:0;padding:10px 1px;background:var(--panel);color:var(--ink);font-size:14px;border:1px solid var(--border)}
+#themes button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent);border-color:var(--accent)}
+#themes span{width:58px;height:17px;border-radius:9px;box-shadow:0 0 0 1px #80808044}
+</style></head><body>
+<h2>Meridiana</h2>
+<div class="row"><select id="model" aria-label="Preview watch" style="margin:auto;padding:6px 12px"><option value="gabbro">Pebble Round 2</option><option value="emery">Pebble Time 2</option><option value="flint">Pebble 2 Duo</option></select></div>
+<canvas width="1040" height="1040" id="dial" aria-label="Meridiana sundial preview"></canvas>
+<div id="readout"></div>
+<div id="themes" role="group" aria-label="Dial colours"></div>
+<label>Projection<select id="centered"><option value="1">Fixed center</option><option value="0">Wall sundial</option></select></label>
+<small id="guide"></small>
+<div class="row"><button id="play">▶ Play a day</button><button id="midday">Noon</button><button id="midnight">Midnight</button></div>
+<small>Time of day <output id="timeLabel"></output></small>
+<input aria-label="Time of day" type="range" id="clock" min="0" max="1439">
+<small>Day of year <output id="dateLabel"></output></small>
+<input aria-label="Day of year" type="range" id="day" min="0">
+<div class="row" id="presets"><button>Mar</button><button>Jun</button><button>Sep</button><button>Dec</button><button>Now</button></div>
+<small>Wall orientation <output id="bearing"></output></small>
+<input type="range" id="wall" aria-label="Wall orientation" min="-45" max="45" step="1">
+<div class="row" id="angles"><button>45° east</button><button id="straight">Due south</button><button>45° west</button></div>
+<label>Hour labels<select id="labels"><option value="0">Roman</option><option value="1">Arabic</option><option value="2">None</option></select></label>
+<label><input type="checkbox" id="night">Imaginary night shadow</label>
+<small>After sunset, a dashed line points away from an imaginary light opposite the Sun. The small clock keeps civil time.</small>
+
+<h3>Location</h3>
+<label><input type="checkbox" id="auto">Use phone location</label>
+<small id="status"></small>
+<form id="custom">
+<label>Latitude<input required type="number" step="0.01" min="-90" max="90" id="lat"></label>
+<label>Longitude<input required type="number" step="0.01" min="-180" max="180" id="lon"></label>
+<div class="row"><button type="button" id="home">Domodossola</button><button type="button" id="london">London</button><button type="button" id="sydney">Sydney</button></div>
+</form>
+<label><input type="checkbox" id="showTime">Show local time</label>
+<label><input type="checkbox" id="curves">Show zodiac curves and equinox line</label>
+<footer><button id="save">Save settings</button></footer>
+<script>
+const config=/*CONFIG*/null, glyphs=/*GLYPHS*/;
+const $=id=>document.getElementById(id), ctx=$('dial').getContext('2d');
+/*ZONE_CODE*/
+let year=new Date().getFullYear();
+function selectedCity(){
+  return $('auto').checked?0:cityIndex(+$('lat').value,+$('lon').value);
+}
+function setYear(y){
+  year=y;
+  $('day').max=(Date.UTC(y+1,0,1)-Date.UTC(y,0,1))/86400000-1;
+}
+function setNow(city){
+  const local=wallTime(new Date(),city);
+  setYear(local.getUTCFullYear());
+  $('clock').value=local.getUTCHours()*60+local.getUTCMinutes();
+  $('day').value=Math.floor((local-Date.UTC(year,0,1))/86400000);
+}
+const dayOf=d=>Math.round((Date.UTC(year,d.getMonth(),d.getDate())-Date.UTC(year,0,1))/86400000);
+const initial=config||{auto:false,lat:46.11,lon:8.29,curves:true};
+const palettes=/*PALETTES*/;
+let palette=initial.palette||0;
+palettes.forEach((p,i)=>{
+  const button=document.createElement('button'), swatch=document.createElement('span');
+  swatch.style.background='linear-gradient(90deg,#'+p.paper+' 40%,#'+p.sign+' 40% 62%,#'+p.sun+' 62% 81%,#'+p.accent+' 81%)';
+  button.append(swatch,p.name);
+  button.onclick=()=>{palette=i;draw()};
+  $('themes').appendChild(button);
+});
+$('auto').checked=initial.auto;
+$('wall').value=initial.wall||0;
+$('labels').value=initial.labels===undefined?1:initial.labels;
+$('centered').value=(!config||initial.centered)?1:0;
+$('night').checked=initial.night!==false;
+$('curves').checked=initial.curves;
+$('showTime').checked=initial.showTime!==false;
+setYear(year);
+if(config)setNow(initial.auto?0:cityIndex(initial.lat,initial.lon));
+else { $('clock').value=610; $('day').value=dayOf(new Date(year,8,22)); }
+$('save').hidden=!config;
+if(!config) $('auto').parentNode.hidden=true;
+const sin=a=>Math.sin(a*Math.PI/180), cos=a=>sin(90+a), wrap=a=>((a%360)+360)%360;
+/*DIAL*/
+function draw(){
+  $('themes').hidden=$('model').value==='flint';
+  Array.from($('themes').children).forEach((btn,i)=>btn.setAttribute('aria-pressed',i===palette));
+  $('guide').textContent=+$('centered').value?
+    'The dial moves under the center mark. Short ticks count five minutes of solar time, long ticks fifteen.':
+    'The shadow moves across the wall. Short marks divide each hour into quarters.';
+  const auto=$('auto').checked;
+  $('custom').hidden=auto;
+  const lat=auto?initial.lat:+$('lat').value, lon=auto?initial.lon:+$('lon').value;
+  const city=selectedCity();
+  $('status').textContent=auto?(initial.located?'Last phone location':'Using saved coordinates until a phone fix is available')+' · '+lat+'°, '+lon+'°':city?cities[city-1].name+' local time, including daylight saving.':'Use negative values for south and west. Custom coordinates use your device’s clock.';
+  const mins=+$('clock').value;
+  const wall=new Date(Date.UTC(year,0,1+(+$('day').value),0,mins));
+  const d=instantAt(wall,city),local=wallTime(d,city);
+  const time=local.toISOString().slice(11,16);
+  $('timeLabel').textContent=time;
+  $('dateLabel').textContent=local.toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  const days=d/86400000-10957.5, mean=wrap(280.46+.9856474*days), anomaly=wrap(357.528+.9856003*days);
+  const lambda=wrap(mean+1.915*sin(anomaly)+.020*sin(2*anomaly)), active=Math.floor(lambda/30);
+  const h=wrap((d%86400000)/240000+lon+mean-lambda+2.466*sin(2*lambda)-.053*sin(4*lambda))-180;
+  const sd=.39778*sin(lambda), cd=Math.sqrt(1-sd*sd), side=lat<0?-1:1;
+  const west=+$('wall').value;
+  const direction=lat<0?'north':'south';
+  $('straight').textContent='Due '+direction;
+  $('bearing').textContent=west?Math.abs(west)+'° '+(west<0?'east':'west')+' of '+direction:'Due '+direction;
+  const above=sin(lat)*sd+cos(lat)*cd*cos(h)>0;
+  const lit=above && side*(sin(lat)*cd*cos(h)-cos(lat)*sd)*cos(west)+cd*sin(h)*sin(west)>0;
+  const night=!above && $('night').checked;
+  const solarMins=Math.round((h+180)*4)%1440;
+  const label=n=>String(n).padStart(2,'0');
+  $('readout').textContent=label(Math.floor(solarMins/60))+':'+label(solarMins%60)+' solar · '+['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'][active]+(lit?'':night?' · Night shadow':above?' · In shade':' · Night');
+  paint(lat,active,side*h,side*sd/cd,lit,time,west,night);
+}
+Array.from($('angles').children).forEach((btn,i)=>btn.onclick=()=>{
+  $('wall').value=(i-1)*45;draw();
+});
+$('midday').onclick=()=>{$('clock').value=720;draw()};
+$('midnight').onclick=()=>{$('clock').value=0;draw()};
+function place(lat,lon){$('lat').value=lat;$('lon').value=lon;draw()}
+$('home').onclick=()=>place(46.11,8.29);
+$('london').onclick=()=>place(51.51,-.13);
+$('sydney').onclick=()=>place(-33.87,151.21);
+Array.from($('presets').children).forEach((btn,i)=>btn.onclick=()=>{
+  if(i===4)setNow(selectedCity());
+  else $('day').value=dayOf(new Date(year,i*3+2,[20,21,22,21][i]));
+  draw();
+});
+let playback=null;
+function pause(){
+  if(playback!==null)cancelAnimationFrame(playback);
+  playback=null;
+  $('play').textContent='▶ Play a day';
+}
+$('play').onclick=()=>{
+  if(playback!==null){pause();return}
+  const first=+$('clock').value, start=performance.now();
+  $('play').textContent='Ⅱ Pause';
+  function advance(now){
+    const elapsed=Math.min(1440,Math.max(0,Math.floor((now-start)/25)));
+    const minute=(first+elapsed)%1440;
+    if(minute!==+$('clock').value){$('clock').value=minute;draw()}
+    if(elapsed>=1440)pause();
+    else playback=requestAnimationFrame(advance);
+  }
+  playback=requestAnimationFrame(advance);
+};
+document.addEventListener('click',e=>{
+  if(e.target.closest('#presets,#midnight,#midday,#save'))pause();
+},true);
+document.addEventListener('input',e=>{
+  if(e.target.id==='clock'||e.target.id==='day')pause();
+  draw();
+});
+$('custom').onsubmit=e=>e.preventDefault();
+$('save').onclick=()=>{
+  const auto=$('auto').checked;
+  if(!auto&&!$('custom').reportValidity())return;
+  const value={auto,palette,centered:!!+$('centered').value,wall:+$('wall').value,labels:+$('labels').value,night:$('night').checked,
+    showTime:$('showTime').checked,curves:$('curves').checked,located:auto&&!!initial.located,
+    lat:auto?initial.lat:+$('lat').value,lon:auto?initial.lon:+$('lon').value};
+  location.href='pebblejs://close#'+encodeURIComponent(JSON.stringify(value));
+};
+place(initial.lat,initial.lon);
+</script></body></html>

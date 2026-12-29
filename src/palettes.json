@@ -1,0 +1,5 @@
+[
+  {"name":"Fresco",   "paper":"fff","ink":"000","sign":"555","rule":"aaa","hour":"555","trim":"a50","accent":"a00","sun":"fa0","hand":"000"},
+  {"name":"Midnight", "paper":"000","ink":"fff","sign":"aaa","rule":"555","hour":"aaa","trim":"a50","accent":"fa0","sun":"fa0","hand":"ffa"},
+  {"name":"Lagoon",   "paper":"055","ink":"fff","sign":"aff","rule":"5aa","hour":"aaa","trim":"5aa","accent":"ffa","sun":"fa0","hand":"ffa"}
+]

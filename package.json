@@ -1,0 +1,73 @@
+{
+  "name": "meridiana",
+  "author": "fsargent",
+  "version": "1.6.0",
+  "private": true,
+  "keywords": [
+    "pebble-app"
+  ],
+  "pebble": {
+    "displayName": "Meridiana",
+    "uuid": "e2b2d375-4f73-4cbe-a99b-531d9d380a79",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "gabbro",
+      "emery",
+      "flint",
+      "chalk",
+      "basalt",
+      "diorite",
+      "aplite"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "capabilities": [
+      "location",
+      "configurable"
+    ],
+    "manifestVersion": 2,
+    "messageKeys": [
+      "Latitude",
+      "Longitude",
+      "Refresh",
+      "Curves",
+      "City",
+      "ShowTime",
+      "Wall",
+      "Labels",
+      "Night",
+      "Centered",
+      "Palette"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "raw",
+          "name": "OUTLINES",
+          "file": "outlines.bin",
+          "targetPlatforms": [
+            "aplite"
+          ]
+        }
+      ]
+    },
+    "usesPermissions": [
+      {
+        "name": "Location",
+        "reason": "Shape the dial and calculate local solar time on the watch.",
+        "required": false
+      }
+    ]
+  },
+  "dependencies": {
+    "@pblkit/pebble-fctx": "2.1.0",
+    "@pblkit/pebble-frame-cache": "1.0.0"
+  },
+  "description": "A latitude-aware wall sundial and zodiac calendar for Pebble.",
+  "repository": "github:fsargent/pebble-meridiana",
+  "scripts": {
+    "test": "python3 prepare.py && node tests/phone.js && node tests/cities.js && mkdir -p build && cc -std=gnu11 -Wall -Wextra -Werror tests/solar.c -lm -o build/test-solar && build/test-solar"
+  }
+}
