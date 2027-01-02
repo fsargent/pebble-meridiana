@@ -25,13 +25,19 @@ static int city;
 static FContext v;
 static FrameCache *background;
 static float sx, sy;
-static Projection grid;
+static Projection base_grid, grid;
 static int wall, labels = 1;
 static bool centered, twelve, civil;
 static float dial_hour, target;
 static int nearest;
 static bool night_enabled = true;
 static int side;
+static bool in_focus = true, dirty_unfocused;
+
+static void update_base_grid(void) {
+  base_grid = projection(place.lat / 100.f, wall);
+  side = place.lat < 0 ? -1 : 1;
+}
 
 static void invalidate(void) {
   frame_cache_destroy(background);
@@ -122,13 +128,20 @@ static void season(float tangent) {
 #endif
 
   // A conic can enter and leave the visible area on either side of the pin.
-  FPoint path[95];
+  float inv_k = 1.f / grid.k;
+  float b = grid.q * tangent;
+  float d = 1.f - b * b;
+  float inv_d = 1.f / d;
+  FPoint path[49];
   int count = 0;
-  for (int i = -47; i <= 48; i++) {
-    float x = i * 2, y = season_y(grid, x, tangent);
-    float u = x / grid.k;
-    bool inside = tangent >= 0 || y - grid.shear * u >= (u < 0 ? -u : u) * .267949f;
-    if (i <= 47 && inside && y >= 20 && y <= 164 && x * x + (y - 90) * (y - 90) <= 94 * 94) {
+  for (int i = -23; i <= 24; i++) {
+    float x = i * 4.f;
+    float u = x * inv_k;
+    float shear_u = grid.shear * u;
+    float a = grid.depth - grid.slope * x - shear_u;
+    float y = shear_u + (a + b * root(a * a + d * u * u)) * inv_d;
+    bool inside = tangent >= 0 || y - shear_u >= (u < 0 ? -u : u) * .267949f;
+    if (i <= 23 && inside && y >= 20 && y <= 164 && x * x + (y - 90) * (y - 90) <= 94 * 94) {
       path[count++] = pt(x, 40 + y);
       continue;
     }
@@ -167,12 +180,13 @@ static void time_scale(void) {
       continue;
     int hour = i / divisions;
     float angle = chart_angle(hour, (i % divisions) / (float)divisions);
-    Point p = ray(grid, angle, tangent);
+    float dist = 0;
+    Point p = ray_len(grid, angle, tangent, &dist);
     float dy = p.y - 90;
-    if (p.y < 26 || p.y > 159 || p.x * p.x + dy * dy > 8100)
+    if (p.y < 26 || p.y > 159 || p.x * p.x + dy * dy > 8100 || dist <= 0)
       continue;
     float half = centered ? (major ? 7 : i % 3 ? 1.7f : 4.5f) : (i % 2 ? 2.5f : 4);
-    float scale = half / root(p.x * p.x + p.y * p.y);
+    float scale = half / dist;
     float dx = p.x * scale, d = p.y * scale;
     stroke(pt(p.x - dx, 40 + p.y - d), pt(p.x + dx, 40 + p.y + d),
            major               ? 1.9f
@@ -314,10 +328,10 @@ static void paint_grid(void) {
       stroke(a, b, (centered ? (nearest + i) % 12 : i) ? 1.1f : 1.65f, TONE(hour));
   }
   if (curves) {
-    for (int i = -3; i <= 3; i++) {
-      float sd = .39778f * sine(30 * i);
-      season(sd / root(1 - sd * sd));
-    }
+    static const float season_tan[] = {-.433548f, -.366948f, -.202949f, 0.f,
+                                       .202949f,  .366948f,  .433548f};
+    for (int i = 0; i < 7; i++)
+      season(season_tan[i]);
   }
   time_scale();
 }
@@ -380,8 +394,7 @@ static void draw(Layer *layer, GContext *c) {
   GRect bounds = layer_get_bounds(layer);
   sx = bounds.size.w * 16 / 260.f;
   sy = bounds.size.h * 16 / 260.f;
-  grid = projection(place.lat / 100.f, wall);
-  side = place.lat < 0 ? -1 : 1;
+  grid = base_grid;
   time_t now = time(NULL);
   Sun sun = solar(now, place.lat / 100.f, place.lon / 100.f, wall);
   int active_palette = palette_mode == PALETTE_COUNT ? (sun.night ? 1 : 0) : palette_mode;
@@ -416,7 +429,7 @@ static void draw(Layer *layer, GContext *c) {
     cached = sun.zodiac;
     // Cache the rim, zodiac and inscription even when the hour grid moves.
     // Reserve enough memory for the next vector context on small watches.
-    background = frame_cache_create(c, 15000);
+    background = frame_cache_create(c, PBL_IF_COLOR_ELSE(15000, 5000));
   }
   if (!fctx_init_context(&v, c))
     return;
@@ -459,59 +472,61 @@ static void receive(DictionaryIterator *it, void *context) {
     return;
   Tuple *angle = dict_find(it, MESSAGE_KEY_Wall), *style = dict_find(it, MESSAGE_KEY_Labels);
   Tuple *theme = dict_find(it, MESSAGE_KEY_Palette);
+  bool dirty = false;
   if (theme && theme->value->uint8 <= PALETTE_COUNT && palette_mode != theme->value->uint8) {
     palette_mode = theme->value->uint8;
     persist_write_int(9, palette_mode);
-    layer_mark_dirty(face);
+    dirty = true;
   }
   Tuple *mode = dict_find(it, MESSAGE_KEY_Centered);
   if (mode && centered != (mode->value->uint8 != 0)) {
     centered = mode->value->uint8 != 0;
     persist_write_bool(8, centered);
     invalidate();
-    layer_mark_dirty(face);
+    dirty = true;
   }
   Tuple *night = dict_find(it, MESSAGE_KEY_Night);
   if (angle && angle->value->int32 >= -45 && angle->value->int32 <= 45 &&
       wall != angle->value->int32) {
     wall = angle->value->int32;
     persist_write_int(5, wall);
+    update_base_grid();
     invalidate();
-    layer_mark_dirty(face);
+    dirty = true;
   }
   if (style && style->value->uint8 <= 2 && labels != style->value->uint8) {
     labels = style->value->uint8;
     persist_write_int(6, labels);
-    layer_mark_dirty(face);
+    dirty = true;
   }
   if (night && night_enabled != (night->value->uint8 != 0)) {
     night_enabled = night->value->uint8 != 0;
     persist_write_bool(7, night_enabled);
-    layer_mark_dirty(face);
+    dirty = true;
   }
   Tuple *zone = dict_find(it, MESSAGE_KEY_City);
   if (zone && zone->value->uint8 <= 3 && city != zone->value->uint8) {
     city = zone->value->uint8;
     persist_write_int(3, city);
-    layer_mark_dirty(face);
+    dirty = true;
   }
   Tuple *format = dict_find(it, MESSAGE_KEY_Twelve);
   if (format && twelve != (format->value->uint8 != 0)) {
     twelve = format->value->uint8 != 0;
     persist_write_bool(10, twelve);
-    layer_mark_dirty(face);
+    dirty = true;
   }
   Tuple *basis = dict_find(it, MESSAGE_KEY_Civil);
   if (basis && civil != (basis->value->uint8 != 0)) {
     civil = basis->value->uint8 != 0;
     persist_write_bool(11, civil);
-    layer_mark_dirty(face);
+    dirty = true;
   }
   Tuple *clock = dict_find(it, MESSAGE_KEY_ShowTime);
   if (clock && show_time != (clock->value->uint8 != 0)) {
     show_time = clock->value->uint8 != 0;
     persist_write_bool(4, show_time);
-    layer_mark_dirty(face);
+    dirty = true;
   }
   Tuple *option = dict_find(it, MESSAGE_KEY_Curves);
   if (option && curves != (option->value->uint8 != 0)) {
@@ -519,19 +534,33 @@ static void receive(DictionaryIterator *it, void *context) {
       invalidate();
     curves = option->value->uint8 != 0;
     persist_write_bool(2, curves);
+    dirty = true;
+  }
+  if (a != place.lat || b != place.lon) {
+    invalidate();
+    place.lat = a;
+    place.lon = b;
+    update_base_grid();
+    persist_write_data(1, &place, sizeof(place));
+    dirty = true;
+  }
+  if (dirty)
+    layer_mark_dirty(face);
+}
+static void focus_changed(bool focused) {
+  in_focus = focused;
+  if (focused && dirty_unfocused) {
+    dirty_unfocused = false;
     layer_mark_dirty(face);
   }
-  if (a == place.lat && b == place.lon)
-    return;
-  invalidate();
-  place.lat = a;
-  place.lon = b;
-  persist_write_data(1, &place, sizeof(place));
-  layer_mark_dirty(face);
 }
 static void tick(struct tm *t, TimeUnits units) {
-  layer_mark_dirty(face);
-  if (t->tm_min == 0 && t->tm_hour % 6 == 0) {
+  if (in_focus)
+    layer_mark_dirty(face);
+  else
+    dirty_unfocused = true;
+  if (city == 0 && t->tm_min == 0 && t->tm_hour % 6 == 0 &&
+      connection_service_peek_pebble_app_connection()) {
     DictionaryIterator *it;
     if (app_message_outbox_begin(&it) == APP_MSG_OK) {
       dict_write_uint8(it, MESSAGE_KEY_Refresh, 1);
@@ -566,16 +595,22 @@ int main(void) {
   if (persist_exists(2))
     curves = persist_read_bool(2);
   persist_read_data(1, &place, sizeof(place));
+  update_base_grid();
   window = window_create();
   window_set_background_color(window, PAPER);
   face = window_get_root_layer(window);
   layer_set_update_proc(face, draw);
   window_stack_push(window, true);
+  app_focus_service_subscribe_handlers((AppFocusHandlers){
+      .did_focus = focus_changed,
+      .will_focus = focus_changed,
+  });
   app_message_register_inbox_received(receive);
   app_message_open(160, 32);
   tick_timer_service_subscribe(MINUTE_UNIT, tick);
   app_event_loop();
   tick_timer_service_unsubscribe();
+  app_focus_service_unsubscribe();
   invalidate();
   window_destroy(window);
 }

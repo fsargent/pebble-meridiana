@@ -48,18 +48,22 @@ static int display_hour(int hour, bool twelve) {
 }
 // The wall rotation changes both the hour ray and the equinox intersection.
 // Limit long projections to the painted field, including the inscription margin.
-static Point ray(Projection g, float h, float tangent) {
-  float x = g.k * sine(h), y = cosine(h) + g.shear * sine(h);
+static Point ray_len(Projection g, float h, float tangent, float *dist) {
+  float sh = sine(h);
+  float x = g.k * sh, y = cosine(h) + g.shear * sh;
   float len = root(x * x + y * y), dy = y / len;
   float limit = (90 * dy + root(736 + 8100 * dy * dy)) / len;
   if (y * limit > 164)
     limit = 164 / y;
   float denom = y + g.slope * x - g.q * tangent;
   float t = denom > 0 ? clamp(g.depth / denom, 0, limit) : limit;
+  if (dist)
+    *dist = len * t;
   return (Point){x * t, y * t};
 }
+static Point ray(Projection g, float h, float tangent) { return ray_len(g, h, tangent, NULL); }
 // Invert the hour ray at fixed x to trace its declination conic.
-static float season_y(Projection g, float x, float tangent) {
+static inline float season_y(Projection g, float x, float tangent) {
   float u = x / g.k, b = g.q * tangent, d = 1 - b * b;
   float a = g.depth - g.slope * x - g.shear * u;
   return g.shear * u + (a + b * root(a * a + d * u * u)) / d;

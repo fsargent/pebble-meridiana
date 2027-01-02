@@ -34,11 +34,12 @@ assert.deepEqual(JSON.parse(storage.settings),manual);
 save({...manual,auto:true});
 locate({coords:{latitude:51.507,longitude:-.127}});
 assert.deepEqual(messages.at(-1),{Latitude:5151,Longitude:-13,Curves:0,City:0,ShowTime:0,Wall:-32,Labels:0,Centered:1,Night:0,Twelve:1,Civil:1,Palette:2});
-// A fresh fix at the same coordinates must not send a duplicate packet.
+// A periodic refresh without a move must not send a duplicate packet.
+const beforeRefresh = messages.length;
 events.appmessage();
-const count = messages.length;
+assert.equal(messages.length, beforeRefresh);
 locate({coords:{latitude:51.507,longitude:-.127}});
-assert.equal(messages.length,count);
+assert.equal(messages.length, beforeRefresh);
 
 save({...manual,palette:0});
 assert.equal(messages.at(-1).Palette,0);

@@ -28,9 +28,9 @@ function send(id, retry) {
     if(!retry) setTimeout(function(){send(id,true);},2000);
   });
 }
-function update() {
+function update(push) {
   var id = ++generation;
-  send(id);
+  if(push) send(id);
   if(!config.auto) return;
   navigator.geolocation.getCurrentPosition(function(p){
     if(id !== generation) return;
@@ -45,8 +45,8 @@ function update() {
     if(moved) send(id);
   },function(){}, {timeout:15000, maximumAge:1800000});
 }
-Pebble.addEventListener('ready',update);
-Pebble.addEventListener('appmessage',update);
+Pebble.addEventListener('ready',function(){update(true);});
+Pebble.addEventListener('appmessage',function(){update(false);});
 Pebble.addEventListener('showConfiguration',function(){
   var html = page.html.replace('/*CONFIG*/null',JSON.stringify(config));
   Pebble.openURL('data:text/html;charset=utf-8,'+encodeURIComponent(html));
@@ -67,5 +67,5 @@ Pebble.addEventListener('webviewclosed',function(e){
   if(v.palette!==undefined && (v.palette!==(v.palette|0) || v.palette<0 || v.palette>page.paletteCount)) return;
   config=v;
   localStorage.setItem('settings',JSON.stringify(v));
-  update();
+  update(true);
 });
